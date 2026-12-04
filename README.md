@@ -30,10 +30,11 @@ npm run preview          # локальный предпросмотр сбор�
 | Переменная | Значение |
 | --- | --- |
 | `VITE_SUPABASE_URL` | `https://fnpcipdmlwvmymlwsuwc.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | публичный publishable/anon ключ проекта `voxel-sandbox` |
+| `VITE_SUPABASE_ANON_KEY` | публичный publishable-ключ `voxelcraft_web` проекта `voxel-sandbox` |
 
 Ключи уже прописаны в `.env` и продублированы как fallback в `src/lib/supabase.ts`,
-поэтому игра запускается даже без `.env`. Anon-ключ публичен по дизайну Supabase.
+поэтому игра запускается даже без `.env`. Publishable-ключ публичен по дизайну Supabase,
+доступ к данным ограничен только RLS-политиками (публичное чтение/запись для песочницы).
 
 ---
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Block, blockDef } from '../game/blocks'
+import { BLOCKS, Block, blockDef } from '../game/blocks'
 import { tileToDataUrl } from '../game/textures'
 import type { HudSnapshot } from '../game/engine'
 
@@ -14,27 +14,8 @@ interface HudProps {
   lastSaved: string | null
 }
 
-/** Blocks whose icon gets prepared eagerly (keeps the hotbar snappy). */
-const ICON_BLOCKS: Block[] = [
-  Block.Grass,
-  Block.Dirt,
-  Block.Stone,
-  Block.Cobblestone,
-  Block.Sand,
-  Block.OakLog,
-  Block.Planks,
-  Block.Glass,
-  Block.Snow,
-  Block.Sandstone,
-  Block.Gravel,
-  Block.OakLeaves,
-  Block.Cactus,
-  Block.CoalOre,
-  Block.IronOre,
-  Block.GoldOre,
-  Block.DiamondOre,
-  Block.Bedrock,
-]
+/** Every solid block gets a ready-made 16x16 icon from the procedural atlas. */
+const ICON_BLOCKS: Block[] = BLOCKS.filter((def) => def.id !== Block.Air).map((def) => def.id)
 
 export function Hud({ hud, onSelectSlot, onPause, onToggleFly, flyMode, visible, saving, lastSaved }: HudProps) {
   const [icons, setIcons] = useState<Map<number, string>>(() => new Map())

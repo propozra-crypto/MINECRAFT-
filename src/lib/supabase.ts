@@ -2,8 +2,9 @@
  * Supabase access layer.
  *
  * Credentials come from Vite env vars (`.env` / `.env.example`) and fall back to
- * the public anon key of the project provisioned for this repository, so the app
- * is playable even before the env file is created.
+ * the public publishable key of the project provisioned for this repository, so
+ * the app is playable even before the env file is created. Both keys are public
+ * by design - the tables are protected with RLS policies.
  *
  * Everything degrades gracefully: if the network call fails the game keeps
  * running with a local-only world and reports the error to the UI.
@@ -15,7 +16,7 @@ const SUPABASE_URL: string =
 
 const SUPABASE_ANON_KEY: string =
   (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ??
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZucGNpcGRtbHd2bXltbHdzdXdjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzNTQ1ODksImV4cCI6MjExMTkzMDU4OX0.uzb8C7lnI59ZqvELajynokEm1shdeN9YbouhUjYiM8Q'
+  'sb_publishable_CeYwF2Sec6pnQECuXNdo_A_ivZqCSyS'
 
 export const supabase: SupabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: false },
