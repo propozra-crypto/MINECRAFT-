@@ -115,6 +115,9 @@ export function stepPlayer(
   const wasOnGround = body.onGround
   const previousVy = body.vy
 
+  // Safety net: never keep simulating a body that is inside geometry.
+  if (collides(get, body.x, body.y, body.z)) depenetrate(get, body)
+
   body.inWater = anyLiquid(get, body.x, body.y, body.z, PLAYER_HEIGHT)
   body.headInWater = anyLiquid(get, body.x, body.y + PLAYER_HEIGHT - 0.2, body.z, 0.21)
 
@@ -142,7 +145,8 @@ export function stepPlayer(
     body.vy = input.jump ? 9 : input.sneak ? -9 : 0
   } else if (body.inWater) {
     if (input.jump) {
-      body.vy = SWIM_UP_SPEED
+      // Buoyant swim-up with a gentle ramp instead of an instant snap.
+      body.vy += (SWIM_UP_SPEED - body.vy) * Math.min(1, 9 * dt)
     } else {
       body.vy += GRAVITY * 0.28 * dt
       body.vy = Math.max(body.vy, -3.2)
@@ -201,35 +205,60 @@ export function stepPlayer(
 
 /** Move on one axis, stopping at the first collision. Returns true if blocked. */
 export function moveAxis(get: BlockGetter, body: PlayerBody, axis: 'x' | 'y' | 'z', amount: number): boolean {
+  const start = body[axis]
   if (amount === 0) return false
-  const target = body[axis] + amount
-  const probeX = axis === 'x' ? target : body.x
-  const probeY = axis === 'y' ? target : body.y
-  const probeZ = axis === 'z' ? target : body.z
+  const sign = amount > 0 ? 1 : -1
 
-  if (!collides(get, probeX, probeY, probeZ)) {
+  const collidesAt = (value: number) => {
+    const tx = axis === 'x' ? value : body.x
+    const ty = axis === 'y' ? value : body.y
+    const tz = axis === 'z' ? value : body.z
+    return collides(get, tx, ty, tz)
+  }
+
+  const target = start + amount
+  if (!collidesAt(target)) {
     body[axis] = target
     return false
   }
 
-  // Binary search the furthest safe position on this axis.
+  // Binary search the furthest collision-free offset along this axis.
   let lo = 0
   let hi = amount
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 14; i++) {
     const mid = (lo + hi) / 2
-    const tx = axis === 'x' ? body.x + mid : body.x
-    const ty = axis === 'y' ? body.y + mid : body.y
-    const tz = axis === 'z' ? body.z + mid : body.z
-    if (collides(get, tx, ty, tz)) {
-      hi = mid
-    } else {
-      lo = mid
-    }
+    if (collidesAt(start + mid)) hi = mid
+    else lo = mid
   }
-  body[axis] += lo
+  // Back off a hair towards the start so the AABB never rests *inside* the
+  // obstacle (that would make every later move collide and freeze the player).
+  const settled = start + lo - sign * 1e-3
+  body[axis] = collidesAt(settled) ? start + lo : settled
+
+  // Only stop the velocity towards the obstacle, not away from it.
   if (axis === 'x') body.vx = 0
   else if (axis === 'z') body.vz = 0
   else body.vy = 0
+  return true
+}
+
+/**
+ * Push the player out of any block it might be stuck in (bad spawn, teleport
+ * from a save state, terrain edit right on top of the player).
+ */
+export function depenetrate(get: BlockGetter, body: PlayerBody): boolean {
+  if (!collides(get, body.x, body.y, body.z)) return false
+  for (let step = 1; step <= 24; step++) {
+    const dy = step * 0.125
+    if (!collides(get, body.x, body.y + dy, body.z)) {
+      body.y += dy
+      body.vy = 0
+      return true
+    }
+  }
+  // Nothing above: carve upwards anyway so the player is never permanently stuck.
+  body.y += 3
+  body.vy = 0
   return true
 }
 
