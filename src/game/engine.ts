@@ -24,6 +24,7 @@ import { getAtlasTexture } from './textures'
 import { findSpawn } from './worldgen'
 import {
   createBody,
+  depenetrate,
   raycastVoxel,
   stepPlayer,
   type PlayerBody,
@@ -409,6 +410,8 @@ export class VoxelEngine {
     this.body.vy = 0
     if (typeof position.yaw === 'number') this.yaw = position.yaw
     if (typeof position.pitch === 'number') this.pitch = position.pitch
+    // A saved position may be inside terrain after an edit - push it out.
+    depenetrate(this.getBlockWorldBound, this.body)
     this.smoothEye.set(this.body.x, this.body.y + PLAYER_EYE, this.body.z)
     this.lastCameraChunk = { cx: Number.NaN, cz: Number.NaN }
   }
