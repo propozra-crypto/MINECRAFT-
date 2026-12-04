@@ -595,6 +595,18 @@ export class VoxelEngine {
     const playerCz = Math.floor(this.body.z / CHUNK_SIZE)
     if (Math.hypot(msg.cx - playerCx, msg.cz - playerCz) > this.settings.renderDistance + 2) return
 
+    if (meta.kind === 'remesh') {
+      // The chunk may have been unloaded while the remesh was in flight; in that
+      // case the result is stale and must be dropped (a ghost record here would
+      // stop the chunk from ever being regenerated).
+      const existing = this.chunks.get(key)
+      if (existing && existing.ready) {
+        existing.meshStamp = msg.id
+        this.applyMesh(existing, msg)
+      }
+      return
+    }
+
     const record = this.chunks.get(key) ?? {
       cx: msg.cx,
       cz: msg.cz,
@@ -606,18 +618,12 @@ export class VoxelEngine {
       ready: false,
     }
 
-    if (meta.kind === 'generate') {
-      record.data = new Uint8Array(msg.data)
-      record.dataStamp = msg.id
-      record.meshStamp = msg.id
-      record.ready = true
-      this.chunks.set(key, record)
-      this.applyMesh(record, msg)
-    } else {
-      // A remesh never changes block data, only the produced geometry.
-      record.meshStamp = msg.id
-      this.applyMesh(record, msg)
-    }
+    record.data = new Uint8Array(msg.data)
+    record.dataStamp = msg.id
+    record.meshStamp = msg.id
+    record.ready = true
+    this.chunks.set(key, record)
+    this.applyMesh(record, msg)
   }
 
   private applyMesh(record: ChunkRecord, msg: WorkerResponse) {
@@ -1003,7 +1009,20 @@ export class VoxelEngine {
     }
   }
 
+  /** True once the chunk under the player's feet is loaded. */
+  private playerChunkReady(): boolean {
+    const cx = Math.floor(this.body.x / CHUNK_SIZE)
+    const cz = Math.floor(this.body.z / CHUNK_SIZE)
+    const record = this.chunks.get(this.key(cx, cz))
+    return Boolean(record && record.ready)
+  }
+
   private physicsStep(dt: number) {
+    // Never let gravity act while the ground has not streamed in yet.
+    if (!this.playerChunkReady()) {
+      this.body.vy = 0
+      return
+    }
     const wasInWater = this.body.inWater
     const result = stepPlayer(
       this.getBlockWorldBound,

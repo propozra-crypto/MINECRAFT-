@@ -344,16 +344,15 @@ export function GameScreen({ world, settings, onSettingsChange, onExit }: GameSc
 
   return (
     <div className="game-root">
-      <div
-        className="canvas-host"
-        ref={containerRef}
-        onClick={() => {
+      <div className="canvas-host" ref={containerRef} />
+
+      <LookLayer
+        onLook={onLook}
+        onActivate={() => {
           sound.unlock()
           if (!paused) engineRef.current?.requestPointerLock()
         }}
       />
-
-      <LookLayer onLook={onLook} />
 
       <Hud
         hud={hud}
@@ -377,7 +376,7 @@ export function GameScreen({ world, settings, onSettingsChange, onExit }: GameSc
       />
 
       {saveError ? <div className="toast error">Supabase: {saveError}</div> : null}
-      {!ready ? (
+      {!ready || (hud?.chunksLoaded ?? 0) < 4 ? (
         <div className="loading-veil">
           <div className="spinner" />
           <span>Генерация мира…</span>

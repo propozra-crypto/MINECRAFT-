@@ -324,8 +324,18 @@ function FloatingControls({ onMove, onJump, onSneak, onMine, onPlace }: InnerPro
   )
 }
 
-/** Full-screen invisible layer that turns swipes into camera rotation. */
-export function LookLayer({ onLook }: { onLook: (dx: number, dy: number) => void }) {
+/**
+ * Full-screen invisible layer that turns swipes into camera rotation.
+ * Mouse presses also bubble up through `onActivate`, which the game uses to
+ * grab the pointer lock.
+ */
+export function LookLayer({
+  onLook,
+  onActivate,
+}: {
+  onLook: (dx: number, dy: number) => void
+  onActivate?: () => void
+}) {
   const last = useRef<{ id: number; x: number; y: number } | null>(null)
   const multi = useRef(new Set<number>())
 
@@ -340,6 +350,7 @@ export function LookLayer({ onLook }: { onLook: (dx: number, dy: number) => void
         if (last.current) return
         last.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
         event.currentTarget.setPointerCapture?.(event.pointerId)
+        if (!touch) onActivate?.()
       },
       onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => {
         const current = last.current
@@ -362,7 +373,7 @@ export function LookLayer({ onLook }: { onLook: (dx: number, dy: number) => void
         last.current = null
       },
     }),
-    [onLook],
+    [onLook, onActivate],
   )
 
   // Desktop: drag with the mouse also rotates the camera.
