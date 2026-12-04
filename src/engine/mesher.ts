@@ -11,7 +11,30 @@ export interface MeshBuffers {
   normals: Float32Array;
   uvs: Float32Array;
   colors: Float32Array;
+  /** Per-vertex warm light from nearby torches, 0..1. */
+  torch: Float32Array;
   indices: Uint32Array;
+}
+
+/** Torch light reach in blocks. */
+export const TORCH_RADIUS = 7;
+
+export type TorchList = Array<[number, number, number]>;
+
+function torchLightAt(torches: TorchList, x: number, y: number, z: number): number {
+  let best = 0;
+  for (let i = 0; i < torches.length; i++) {
+    const t = torches[i];
+    const dx = x - t[0] - 0.5;
+    const dy = y - t[1] - 0.6;
+    const dz = z - t[2] - 0.5;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d >= TORCH_RADIUS) continue;
+    const v = 1 - d / TORCH_RADIUS;
+    const l = v * v;
+    if (l > best) best = l;
+  }
+  return best;
 }
 
 export interface ChunkMeshResult {
@@ -77,6 +100,7 @@ class GrowBuffer {
   normals: number[] = [];
   uvs: number[] = [];
   colors: number[] = [];
+  torch: number[] = [];
   indices: number[] = [];
   vertexCount = 0;
 
@@ -86,6 +110,7 @@ class GrowBuffer {
       normals: new Float32Array(this.normals),
       uvs: new Float32Array(this.uvs),
       colors: new Float32Array(this.colors),
+      torch: new Float32Array(this.torch),
       indices: new Uint32Array(this.indices),
     };
   }
@@ -105,6 +130,7 @@ function shouldRenderFace(id: number, neighbor: number): boolean {
 
 /** Torch: a thin 2px-wide post rendered as a small box using the centre strip of the torch tile. */
 function emitTorch(target: GrowBuffer, x: number, y: number, z: number): void {
+  // Torches are drawn at full brightness and fully lit by themselves
   const tile = BLOCKS[Block.Torch].faces[0];
   const tu = (tile % ATLAS_TILES_PER_ROW) * TILE_UV;
   const tv = 1 - (Math.floor(tile / ATLAS_TILES_PER_ROW) + 1) * TILE_UV;
@@ -133,15 +159,17 @@ function emitTorch(target: GrowBuffer, x: number, y: number, z: number): void {
       }
       target.uvs.push(u, vv);
       target.colors.push(1, 1, 1);
+      target.torch.push(1);
     }
     target.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
     target.vertexCount += 4;
   }
 }
 
-export function meshChunk(getBlock: BlockGetter): ChunkMeshResult {
+export function meshChunk(getBlock: BlockGetter, torches: TorchList = []): ChunkMeshResult {
   const opaque = new GrowBuffer();
   const water = new GrowBuffer();
+  const hasTorches = torches.length > 0;
 
   for (let x = 0; x < CHUNK_SIZE; x++) {
     for (let z = 0; z < CHUNK_SIZE; z++) {
@@ -193,6 +221,7 @@ export function meshChunk(getBlock: BlockGetter): ChunkMeshResult {
             aoVals[v] = ao;
             const light = def.glow ? 1 : face.shade * AO_LEVELS[ao];
             target.colors.push(light, light, light);
+            target.torch.push(hasTorches ? torchLightAt(torches, x + c[0], cy, z + c[2]) * AO_LEVELS[ao] : 0);
           }
           // Flip quad diagonal to avoid AO anisotropy artifacts
           if (aoVals[0] + aoVals[2] > aoVals[1] + aoVals[3]) {

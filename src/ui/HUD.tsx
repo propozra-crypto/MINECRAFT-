@@ -67,7 +67,9 @@ export const HUD = memo(function HUD({ state, icons, onSelectSlot, onPause, onIn
       )}
 
       <div className="debug">
-        {state.fps} FPS · {state.chunks} чанков · {survival ? 'Выживание' : state.flying ? 'Креатив · полёт' : 'Креатив'}
+        {state.fps} FPS · {state.chunks} чанков · {state.mobs} мобов · 🕒 {state.clock}
+        <br />
+        {survival ? 'Выживание' : state.flying ? 'Креатив · полёт' : 'Креатив'}
         <br />
         XYZ: {state.position.x.toFixed(1)} / {state.position.y.toFixed(1)} / {state.position.z.toFixed(1)}
       </div>

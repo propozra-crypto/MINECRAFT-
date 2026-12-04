@@ -16,6 +16,29 @@ interface Chunk {
 
 const WORKER_COUNT = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
 
+/** Warm torch glow colour (linear space). */
+const TORCH_COLOR = 'vec3(1.0, 0.72, 0.38)';
+
+/**
+ * Extends a Lambert material with a per-vertex `torchLight` attribute that adds
+ * warm emissive light independent of the sun, so torches glow at night.
+ */
+function withTorchLight<T extends THREE.Material>(material: T): T {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float torchLight;\nvarying float vTorch;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTorch = torchLight;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTorch;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${TORCH_COLOR} * vTorch * 1.15;`,
+      );
+  };
+  material.customProgramCacheKey = () => 'torchLight';
+  return material;
+}
+
 export class World {
   readonly scene: THREE.Scene;
   readonly seed: number;
@@ -35,20 +58,24 @@ export class World {
   constructor(scene: THREE.Scene, seed: number, atlas: THREE.Texture, modified: ModifiedBlocks) {
     this.scene = scene;
     this.seed = seed;
-    this.opaqueMaterial = new THREE.MeshLambertMaterial({
-      map: atlas,
-      vertexColors: true,
-      alphaTest: 0.5,
-      side: THREE.FrontSide,
-    });
-    this.waterMaterial = new THREE.MeshLambertMaterial({
-      map: atlas,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.75,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
+    this.opaqueMaterial = withTorchLight(
+      new THREE.MeshLambertMaterial({
+        map: atlas,
+        vertexColors: true,
+        alphaTest: 0.5,
+        side: THREE.FrontSide,
+      }),
+    );
+    this.waterMaterial = withTorchLight(
+      new THREE.MeshLambertMaterial({
+        map: atlas,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.75,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
 
     for (const [k, id] of Object.entries(modified)) {
       const [x, y, z] = k.split(',').map(Number);
@@ -190,6 +217,7 @@ export class World {
     g.setAttribute('normal', new THREE.BufferAttribute(b.normals, 3));
     g.setAttribute('uv', new THREE.BufferAttribute(b.uvs, 2));
     g.setAttribute('color', new THREE.BufferAttribute(b.colors, 3));
+    g.setAttribute('torchLight', new THREE.BufferAttribute(b.torch, 1));
     g.setIndex(new THREE.BufferAttribute(b.indices, 1));
     g.computeBoundingSphere();
     return g;
@@ -252,11 +280,12 @@ export class World {
     if (!chunk || !chunk.blocks) return false;
     const idx = blockIndex(x - cx * CHUNK_SIZE, y, z - cz * CHUNK_SIZE);
     if (chunk.blocks[idx] === id) return false;
+    const wasTorch = chunk.blocks[idx] === Block.Torch;
     chunk.blocks[idx] = id;
     this.recordMod(x, y, z, id);
     this.dirty = true;
     // Every worker keeps its own cache, so broadcast to keep all of them coherent
-    const msg: WorkerRequest = { type: 'setBlock', x, y, z, id };
+    const msg: WorkerRequest = { type: 'setBlock', x, y, z, id, wasTorch };
     for (const w of this.workers) w.postMessage(msg);
     return true;
   }

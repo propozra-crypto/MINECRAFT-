@@ -25,10 +25,11 @@ export interface WorldRow {
   modified_blocks: ModifiedBlocks;
   block_entities: BlockEntities;
   game_mode: GameMode;
+  time_of_day: number;
   updated_at: string;
 }
 
-const WORLD_COLUMNS = 'id,name,seed,updated_at,modified_blocks,block_entities,game_mode';
+const WORLD_COLUMNS = 'id,name,seed,updated_at,modified_blocks,block_entities,game_mode,time_of_day';
 
 export interface PlayerPosition {
   x: number;
@@ -62,7 +63,7 @@ export async function listWorlds(): Promise<WorldRow[]> {
 export async function createWorld(name: string, seed: number, gameMode: GameMode): Promise<WorldRow> {
   const { data, error } = await supabase
     .from('worlds')
-    .insert({ name, seed, modified_blocks: {}, block_entities: {}, game_mode: gameMode })
+    .insert({ name, seed, modified_blocks: {}, block_entities: {}, game_mode: gameMode, time_of_day: 0.1 })
     .select(WORLD_COLUMNS)
     .single();
   if (error) throw new Error(error.message);
@@ -79,6 +80,11 @@ export async function saveWorldBlocks(id: string, modified: ModifiedBlocks, enti
     .from('worlds')
     .update({ modified_blocks: modified, block_entities: entities, updated_at: new Date().toISOString() })
     .eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function saveWorldTime(id: string, timeOfDay: number): Promise<void> {
+  const { error } = await supabase.from('worlds').update({ time_of_day: timeOfDay }).eq('id', id);
   if (error) throw new Error(error.message);
 }
 

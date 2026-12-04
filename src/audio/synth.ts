@@ -159,6 +159,34 @@ export class SoundSynth {
     this.noise(0.15, 0.3, 'lowpass', 600, 1, 0.001, 0.4);
   }
 
+  /** Mob hurt: pitched grunt per species. */
+  mobHurt(type: 'sheep' | 'pig' | 'zombie' | 'skeleton'): void {
+    switch (type) {
+      case 'sheep':
+        this.tone('sawtooth', 300, 260, 0.25, 0.14);
+        this.tone('sawtooth', 305, 250, 0.25, 0.08, 0.05);
+        break;
+      case 'pig':
+        this.tone('square', 240, 420, 0.12, 0.12);
+        this.noise(0.1, 0.15, 'bandpass', 1200, 2, 0.005);
+        break;
+      case 'zombie':
+        this.tone('sawtooth', 140, 90, 0.35, 0.2);
+        this.noise(0.25, 0.2, 'lowpass', 500, 1, 0.01, 0.5);
+        break;
+      case 'skeleton':
+        this.noise(0.08, 0.35, 'bandpass', 2600, 4, 0.001, 0.6);
+        this.tone('square', 600, 300, 0.06, 0.08);
+        break;
+    }
+  }
+
+  /** Bow shot: short twang + whoosh. */
+  arrow(): void {
+    this.tone('triangle', 500, 180, 0.12, 0.15);
+    this.noise(0.18, 0.12, 'highpass', 2500, 0.7, 0.01);
+  }
+
   /** Item pickup / UI click. */
   click(): void {
     this.tone('sine', 880, 1200, 0.06, 0.12);

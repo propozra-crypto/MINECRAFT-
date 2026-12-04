@@ -25,6 +25,8 @@ import {
   tickFurnace,
   type FurnaceState,
 } from './furnace';
+import { Sky } from './sky';
+import { MobManager, type MobType } from './mobs';
 import { synth } from '../audio/synth';
 import { settings, type Settings } from '../lib/settings';
 import type {
@@ -64,6 +66,8 @@ export interface HudState {
   craftResult: InventorySlot | null;
   furnace: FurnaceState | null;
   message: string | null;
+  clock: string;
+  mobs: number;
 }
 
 export interface GameSaveData {
@@ -73,6 +77,7 @@ export interface GameSaveData {
   hunger: number;
   modified: ModifiedBlocks;
   entities: BlockEntities;
+  timeOfDay: number;
 }
 
 const MAX_HEALTH = 20;
@@ -81,6 +86,8 @@ const REACH = 5.5;
 const AIR_SECONDS = 12;
 const SKY_COLOR = 0x8fc5ff;
 const WATER_COLOR = 0x1f4f9f;
+const ATTACK_REACH = 4;
+const ATTACK_COOLDOWN = 0.45;
 const CREATIVE_BREAK_COOLDOWN = 0.18;
 
 export class Game {
@@ -90,7 +97,12 @@ export class Game {
   readonly world: World;
   readonly player: Player;
   readonly atlasCanvas: HTMLCanvasElement;
+  readonly sky: Sky;
+  readonly mobs: MobManager;
   mode: GameMode;
+  private attackCooldown = 0;
+  private attackingMob = false;
+  private readonly playerPos = new THREE.Vector3();
 
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
@@ -199,6 +211,8 @@ export class Game {
     this.world.setRenderDistance(s.renderDistance);
     this.world.setShadows(s.shadows);
     this.player = new Player(this.world);
+    this.sky = new Sky(this.scene, typeof world.time_of_day === 'number' ? world.time_of_day : 0.1);
+    this.mobs = new MobManager(this.scene, s.shadows);
 
     for (const [key, raw] of Object.entries(world.block_entities ?? {})) {
       this.furnaces.set(key, deserialiseFurnace(raw));
@@ -293,6 +307,7 @@ export class Game {
   private applySettings(s: Settings): void {
     this.world.setRenderDistance(s.renderDistance);
     this.world.setShadows(s.shadows);
+    this.mobs.setShadows(s.shadows);
     this.renderer.shadowMap.enabled = s.shadows;
     this.sun.castShadow = s.shadows;
     this.scene.traverse((o) => {
@@ -554,7 +569,25 @@ export class Game {
 
   /** Primary "use" action: interact with containers, eat, or place the selected item. */
   place(): void {
-    if (this.paused || this.ui || !this.target) return;
+    if (this.paused || this.ui) return;
+    // Tapping a mob hits it (more natural on touch screens than holding)
+    const dir = new THREE.Vector3(0, 0, -1).applyEuler(this.camera.rotation);
+    const origin = new THREE.Vector3(this.player.x, this.player.y + EYE_HEIGHT, this.player.z);
+    const mob = this.mobs.raycast(origin, dir, ATTACK_REACH);
+    if (mob) {
+      const mobDist = origin.distanceTo(new THREE.Vector3(mob.x, mob.y + mob.def.height / 2, mob.z));
+      const blockDist = this.target
+        ? origin.distanceTo(new THREE.Vector3(this.target.x + 0.5, this.target.y + 0.5, this.target.z + 0.5))
+        : Infinity;
+      if (mobDist < blockDist + 0.5) {
+        if (this.attackCooldown === 0) {
+          this.attackCooldown = ATTACK_COOLDOWN;
+          this.mobs.attack(mob, this.attackDamage(), origin, this.mobContext());
+        }
+        return;
+      }
+    }
+    if (!this.target) return;
     const targetId = this.target.id;
     if (isInteractive(targetId)) {
       const key = `${this.target.x},${this.target.y},${this.target.z}`;
@@ -718,9 +751,56 @@ export class Game {
     }
   }
 
+  private attackDamage(): number {
+    if (this.mode === 'creative') return 100;
+    const tool = getItemDef(this.heldItemId).tool;
+    if (!tool) return 1;
+    if (tool.type === 'sword') return 3 + tool.tier;
+    return 1 + Math.ceil(tool.tier / 2);
+  }
+
+  private updateCombat(dt: number): boolean {
+    this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    if (!this.breaking) {
+      this.attackingMob = false;
+      return false;
+    }
+    const dir = new THREE.Vector3(0, 0, -1).applyEuler(this.camera.rotation);
+    const origin = new THREE.Vector3(this.player.x, this.player.y + EYE_HEIGHT, this.player.z);
+    const mob = this.mobs.raycast(origin, dir, ATTACK_REACH);
+    // A mob in front of a block takes priority over mining
+    if (mob && (!this.target || origin.distanceTo(new THREE.Vector3(this.target.x + 0.5, this.target.y + 0.5, this.target.z + 0.5)) > origin.distanceTo(new THREE.Vector3(mob.x, mob.y + 0.5, mob.z)) - 0.5)) {
+      if (this.attackCooldown === 0) {
+        this.attackCooldown = ATTACK_COOLDOWN;
+        this.mobs.attack(mob, this.attackDamage(), origin, this.mobContext());
+      }
+      this.attackingMob = true;
+      return true;
+    }
+    return this.attackingMob; // keep swinging at air until the finger lifts
+  }
+
+  private mobContext() {
+    this.playerPos.set(this.player.x, this.player.y, this.player.z);
+    return {
+      world: this.world,
+      player: this.playerPos,
+      sky: this.sky.state,
+      canTargetPlayer: this.mode === 'survival' && !this.paused,
+      damagePlayer: (amount: number) => this.takeDamage(amount),
+      dropItem: (id: number, count: number) => {
+        if (this.mode !== 'survival') return;
+        const left = this.inventory.add(id, count);
+        this.showMessage(left > 0 ? 'Инвентарь полон' : `+${count - left} ${itemName(id)}`);
+      },
+      onMobHurt: (type: MobType) => synth.mobHurt(type),
+      onArrow: () => synth.arrow(),
+    };
+  }
+
   private updateBreaking(dt: number): void {
     this.creativeCooldown = Math.max(0, this.creativeCooldown - dt);
-    if (!this.breaking || !this.target) {
+    if (this.updateCombat(dt) || !this.breaking || !this.target) {
       this.breakProgress = 0;
       this.breakTarget = null;
       this.crackMesh.visible = false;
@@ -830,6 +910,7 @@ export class Game {
         this.air = 1;
       }
       this.updateFurnaces(dt);
+      this.mobs.update(dt, this.mobContext());
 
       if (this.player.stepAccumulator > 2.1 && !this.player.flying) {
         this.player.stepAccumulator = 0;
@@ -844,9 +925,9 @@ export class Game {
     this.camera.position.set(this.player.x, this.player.y + EYE_HEIGHT, this.player.z);
     this.camera.rotation.set(this.player.pitch, this.player.yaw, 0);
 
-    this.sun.position.set(this.player.x + 40, this.player.y + 90, this.player.z + 25);
     this.sun.target.position.set(this.player.x, this.player.y, this.player.z);
     this.sun.target.updateMatrixWorld();
+    this.sky.update(this.paused ? 0 : dt, this.camera.position, this.sun, this.hemi, this.scene, this.fog, this.player.headInWater);
 
     const s = settings.get();
     if (this.player.headInWater) {
@@ -855,8 +936,6 @@ export class Game {
       this.fog.near = 2;
       this.fog.far = 18;
     } else {
-      (this.scene.background as THREE.Color).setHex(SKY_COLOR);
-      this.fog.color.setHex(SKY_COLOR);
       const far = s.renderDistance * 16;
       this.fog.near = s.fog ? far * 0.55 : 10000;
       this.fog.far = s.fog ? far * 0.98 : 10001;
@@ -889,7 +968,7 @@ export class Game {
       inventory: this.inventory.clone(),
       selectedSlot: this.selectedSlot,
       breakProgress: this.breaking && this.mode === 'survival' ? this.breakProgress : 0,
-      targetName: this.target ? this.describeTarget(this.target.id) : null,
+      targetName: this.targetLabel(),
       underwater: this.player.headInWater,
       fps: this.fps,
       chunks: this.world.loadedChunkCount,
@@ -903,7 +982,18 @@ export class Game {
       craftResult: this.ui ? this.craftResult() : null,
       furnace: furnace ? serialiseFurnace(furnace) : null,
       message: this.message,
+      clock: this.sky.clock(),
+      mobs: this.mobs.count,
     });
+  }
+
+  private targetLabel(): string | null {
+    if (this.paused || this.ui) return null;
+    const dir = new THREE.Vector3(0, 0, -1).applyEuler(this.camera.rotation);
+    const origin = new THREE.Vector3(this.player.x, this.player.y + EYE_HEIGHT, this.player.z);
+    const mob = this.mobs.raycast(origin, dir, ATTACK_REACH);
+    if (mob) return `${mob.def.name} ♥${Math.max(0, mob.health)}`;
+    return this.target ? this.describeTarget(this.target.id) : null;
   }
 
   private describeTarget(id: number): string {
@@ -942,6 +1032,7 @@ export class Game {
       hunger: this.hunger,
       modified: this.world.exportMods(),
       entities,
+      timeOfDay: this.sky.time,
     };
   }
 
@@ -959,6 +1050,8 @@ export class Game {
     cancelAnimationFrame(this.rafId);
     this.unsubSettings();
     window.removeEventListener('resize', this.onResize);
+    this.mobs.dispose();
+    this.sky.dispose();
     this.world.dispose();
     this.selectionBox.geometry.dispose();
     (this.selectionBox.material as THREE.Material).dispose();

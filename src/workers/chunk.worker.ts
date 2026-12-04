@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
-import { CHUNK_HEIGHT, CHUNK_SIZE, blockIndex, chunkKey } from '../engine/blocks';
-import { meshChunk, type ChunkMeshResult } from '../engine/mesher';
+import { Block, CHUNK_HEIGHT, CHUNK_SIZE, blockIndex, chunkKey } from '../engine/blocks';
+import { meshChunk, TORCH_RADIUS, type ChunkMeshResult, type TorchList } from '../engine/mesher';
 import { TerrainGenerator } from '../engine/terrain';
 
 export type BlockMod = [index: number, id: number];
@@ -8,7 +8,7 @@ export type BlockMod = [index: number, id: number];
 export type WorkerRequest =
   | { type: 'init'; seed: number }
   | { type: 'load'; cx: number; cz: number; mods: Record<string, BlockMod[]> }
-  | { type: 'setBlock'; x: number; y: number; z: number; id: number }
+  | { type: 'setBlock'; x: number; y: number; z: number; id: number; wasTorch: boolean }
   | { type: 'unload'; cx: number; cz: number };
 
 export type WorkerResponse =
@@ -65,7 +65,27 @@ function buildMesh(cx: number, cz: number): ChunkMeshResult {
     return data[blockIndex(lx, y, lz)];
   };
 
-  return meshChunk(getBlock);
+  // Collect torches in this chunk and its neighbours that can light this chunk's vertices
+  const torches: TorchList = [];
+  const neighbours: [Uint8Array, number, number][] = [
+    [center, 0, 0], [px, 1, 0], [nx, -1, 0], [pz, 0, 1], [nz, 0, -1],
+    [pxpz, 1, 1], [pxnz, 1, -1], [nxpz, -1, 1], [nxnz, -1, -1],
+  ];
+  for (const [data, ox, oz] of neighbours) {
+    for (let x = 0; x < CHUNK_SIZE; x++) {
+      const wx = x + ox * CHUNK_SIZE;
+      if (wx < -TORCH_RADIUS || wx > CHUNK_SIZE + TORCH_RADIUS) continue;
+      for (let z = 0; z < CHUNK_SIZE; z++) {
+        const wz = z + oz * CHUNK_SIZE;
+        if (wz < -TORCH_RADIUS || wz > CHUNK_SIZE + TORCH_RADIUS) continue;
+        const base = blockIndex(x, 0, z);
+        for (let y = 0; y < CHUNK_HEIGHT; y++) {
+          if (data[base + y] === Block.Torch) torches.push([wx, y, wz]);
+        }
+      }
+    }
+  }
+  return meshChunk(getBlock, torches);
 }
 
 function transferables(mesh: ChunkMeshResult): Transferable[] {
@@ -74,11 +94,13 @@ function transferables(mesh: ChunkMeshResult): Transferable[] {
     mesh.opaque.normals.buffer,
     mesh.opaque.uvs.buffer,
     mesh.opaque.colors.buffer,
+    mesh.opaque.torch.buffer,
     mesh.opaque.indices.buffer,
     mesh.water.positions.buffer,
     mesh.water.normals.buffer,
     mesh.water.uvs.buffer,
     mesh.water.colors.buffer,
+    mesh.water.torch.buffer,
     mesh.water.indices.buffer,
   ].map((b) => b as ArrayBuffer);
 }
@@ -130,6 +152,12 @@ ctx.onmessage = (ev: MessageEvent<WorkerRequest>) => {
       if (!cached) break; // nothing meshed against this chunk here
       cached[index] = msg.id;
       const dirty = new Set<string>([chunkKey(cx, cz)]);
+      if (msg.id === Block.Torch || msg.wasTorch) {
+        // Torch light reaches into neighbouring chunks: remesh those within the light radius
+        const xs = [lx < TORCH_RADIUS ? -1 : 0, 0, lx >= CHUNK_SIZE - TORCH_RADIUS ? 1 : 0];
+        const zs = [lz < TORCH_RADIUS ? -1 : 0, 0, lz >= CHUNK_SIZE - TORCH_RADIUS ? 1 : 0];
+        for (const dx of xs) for (const dz of zs) dirty.add(chunkKey(cx + dx, cz + dz));
+      }
       if (lx === 0) dirty.add(chunkKey(cx - 1, cz));
       if (lx === CHUNK_SIZE - 1) dirty.add(chunkKey(cx + 1, cz));
       if (lz === 0) dirty.add(chunkKey(cx, cz - 1));

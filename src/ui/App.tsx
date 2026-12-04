@@ -7,6 +7,7 @@ import {
   savePlayerState,
   saveWorldBlocks,
   saveWorldMode,
+  saveWorldTime,
   type GameMode,
   type WorldRow,
 } from '../lib/supabase';
@@ -35,6 +36,8 @@ const EMPTY_HUD: HudState = {
   craftResult: null,
   furnace: null,
   message: null,
+  clock: '06:00',
+  mobs: 0,
   health: 20,
   hunger: 20,
   air: 1,
@@ -84,6 +87,7 @@ export function App() {
         }),
       ];
       if (g.worldDirty) tasks.push(saveWorldBlocks(w.id, data.modified, data.entities));
+      tasks.push(saveWorldTime(w.id, data.timeOfDay));
       await Promise.all(tasks);
       g.markSaved();
       setSaveError(null);
