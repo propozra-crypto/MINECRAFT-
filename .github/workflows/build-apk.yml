@@ -1,0 +1,144 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Assemble debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Generate app icons
+        run: node scripts/generate-icon.mjs
+
+      - name: Build web app
+        run: npm run build
+
+      - name: Add Android platform
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Install launcher icons
+        run: |
+          set -e
+          RES=android/app/src/main/res
+          rm -f $RES/mipmap-*/ic_launcher*.png $RES/mipmap-*/ic_launcher*.webp
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            mkdir -p $RES/mipmap-$d
+            cp resources/android/mipmap-$d/ic_launcher.png            $RES/mipmap-$d/ic_launcher.png
+            cp resources/android/mipmap-$d/ic_launcher_round.png      $RES/mipmap-$d/ic_launcher_round.png
+            cp resources/android/mipmap-$d/ic_launcher_foreground.png $RES/mipmap-$d/ic_launcher_foreground.png
+          done
+          mkdir -p $RES/values
+          cp resources/android/values/ic_launcher_background.xml $RES/values/ic_launcher_background.xml
+          # Adaptive icon: colour background + pixel foreground
+          mkdir -p $RES/mipmap-anydpi-v26
+          for n in ic_launcher ic_launcher_round; do
+            cat > $RES/mipmap-anydpi-v26/$n.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          XML
+            sed -i 's/^          //' $RES/mipmap-anydpi-v26/$n.xml
+          done
+          # Remove Capacitor's default foreground drawable if present (we ship our own mipmap)
+          rm -f $RES/drawable*/ic_launcher_foreground.xml $RES/drawable*/ic_launcher_background.xml
+
+      - name: Configure landscape + fullscreen
+        run: |
+          set -e
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          # Landscape orientation on the main activity (only if not already set)
+          grep -q 'android:screenOrientation' $MANIFEST || \
+            sed -i '0,/<activity/s//<activity\n            android:screenOrientation="sensorLandscape"/' $MANIFEST
+          # Fullscreen immersive theme
+          sed -i 's/android:theme="@style\/AppTheme.NoActionBarLaunch"/android:theme="@style\/AppTheme.Fullscreen"/' $MANIFEST
+          STYLES=android/app/src/main/res/values/styles.xml
+          sed -i 's#</resources>#    <style name="AppTheme.Fullscreen" parent="AppTheme.NoActionBarLaunch">\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="o_mr1">shortEdges</item>\n        <item name="android:windowBackground">@android:color/black</item>\n    </style>\n</resources>#' $STYLES
+          grep -q 'xmlns:tools' $STYLES || sed -i 's#<resources>#<resources xmlns:tools="http://schemas.android.com/tools">#' $STYLES
+          # Immersive sticky mode so system bars stay hidden during play
+          ACTIVITY=$(find android/app/src/main/java -name MainActivity.java)
+          cat > "$ACTIVITY" <<'JAVA'
+          package com.pocketcraft.app;
+
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowManager;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  hideSystemUI();
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) hideSystemUI();
+              }
+
+              private void hideSystemUI() {
+                  getWindow().getDecorView().setSystemUiVisibility(
+                      View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                          | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                          | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                          | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                          | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                          | View.SYSTEM_UI_FLAG_FULLSCREEN);
+              }
+          }
+          JAVA
+          sed -i 's/^          //' "$ACTIVITY"
+          echo "--- AndroidManifest.xml ---"; cat $MANIFEST
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketcraft-3d-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
