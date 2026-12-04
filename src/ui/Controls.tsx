@@ -1,10 +1,26 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Game } from '../engine/game';
 import type { ControlScheme } from '../lib/settings';
+import type { GameMode } from '../lib/supabase';
 
 interface Props {
   game: Game;
   scheme: ControlScheme;
+  mode: GameMode;
+  flying: boolean;
+}
+
+const DOUBLE_TAP_MS = 300;
+
+/** Returns a function that reports true on the second tap within DOUBLE_TAP_MS. */
+function useDoubleTap(): () => boolean {
+  const last = useRef(0);
+  return () => {
+    const now = performance.now();
+    const isDouble = now - last.current < DOUBLE_TAP_MS;
+    last.current = isDouble ? 0 : now;
+    return isDouble;
+  };
 }
 
 const HOLD_MS = 220;
@@ -96,6 +112,7 @@ function DPad({ game }: { game: Game }) {
   const ref = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const [active, setActive] = useState({ up: false, down: false, left: false, right: false, jump: false });
+  const doubleTap = useDoubleTap();
 
   const recompute = () => {
     const el = ref.current;
@@ -126,6 +143,9 @@ function DPad({ game }: { game: Game }) {
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dist = Math.hypot(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
+    if (dist < 32 && doubleTap()) game.toggleFly();
     recompute();
   };
   const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -268,6 +288,7 @@ function HoldButton({
 }
 
 function ActionButtons({ game }: { game: Game }) {
+  const doubleTap = useDoubleTap();
   useEffect(
     () => () => {
       game.jump = false;
@@ -277,7 +298,15 @@ function ActionButtons({ game }: { game: Game }) {
   );
   return (
     <div className="action-buttons">
-      <HoldButton className="jump" label="Прыжок" icon="⤒" onChange={(d) => (game.jump = d)} />
+      <HoldButton
+        className="jump"
+        label="Прыжок"
+        icon="⤒"
+        onChange={(d) => (game.jump = d)}
+        onTap={() => {
+          if (doubleTap()) game.toggleFly();
+        }}
+      />
       <HoldButton className="break" label="Сломать" icon="⛏" onChange={(d) => (game.breaking = d)} />
       <HoldButton className="place" label="Поставить" icon="▣" onTap={() => game.place()} />
     </div>
@@ -301,6 +330,8 @@ function useDesktopControls(game: Game) {
         const n = Number(e.code.slice(5));
         if (n >= 1 && n <= 9) game.selectSlot(n - 1);
       }
+      if (e.code === 'KeyF' && !e.repeat) game.toggleFly();
+      if (e.code === 'ShiftLeft') game.flyDown = true;
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(e.code)) {
         keys.add(e.code);
         apply();
@@ -308,6 +339,7 @@ function useDesktopControls(game: Game) {
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'ShiftLeft') game.flyDown = false;
       if (keys.delete(e.code)) apply();
     };
     const onMouseMove = (e: MouseEvent) => {
@@ -343,11 +375,29 @@ function useDesktopControls(game: Game) {
   }, [game]);
 }
 
-export function Controls({ game, scheme }: Props) {
+/* Creative flight: ascend / descend buttons */
+function FlyButtons({ game, offset }: { game: Game; offset: boolean }) {
+  useEffect(
+    () => () => {
+      game.flyUp = false;
+      game.flyDown = false;
+    },
+    [game],
+  );
+  return (
+    <div className={`fly-buttons ${offset ? 'offset' : ''}`}>
+      <HoldButton className="fly-up" label="Взлёт" icon="▲" onChange={(d) => (game.flyUp = d)} />
+      <HoldButton className="fly-down" label="Вниз" icon="▼" onChange={(d) => (game.flyDown = d)} />
+    </div>
+  );
+}
+
+export function Controls({ game, scheme, mode, flying }: Props) {
   useDesktopControls(game);
   return (
     <div className="controls">
       <LookArea game={game} classic={scheme === 'classic'} />
+      {mode === 'creative' && flying && <FlyButtons game={game} offset={scheme === 'joystick'} />}
       {scheme === 'classic' ? (
         <DPad game={game} />
       ) : (

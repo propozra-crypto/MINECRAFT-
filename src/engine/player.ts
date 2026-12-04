@@ -11,6 +11,8 @@ const JUMP_SPEED = 8.6;
 const WALK_SPEED = 4.4;
 const SWIM_SPEED = 2.6;
 const SWIM_UP_SPEED = 3.2;
+const FLY_SPEED = 10;
+const FLY_VERTICAL = 7;
 const MAX_FALL = 60;
 const MAX_WATER_FALL = 3;
 const STEP_EPS = 1e-4;
@@ -20,6 +22,9 @@ export interface PlayerInput {
   moveX: number;
   moveZ: number;
   jump: boolean;
+  /** Creative flight controls. */
+  flyUp?: boolean;
+  flyDown?: boolean;
 }
 
 export class Player {
@@ -32,6 +37,7 @@ export class Player {
   yaw = 0; // radians, rotation around Y
   pitch = 0; // radians, clamped
   onGround = false;
+  flying = false;
   inWater = false;
   headInWater = false;
   /** Horizontal distance walked since last footstep. */
@@ -114,7 +120,7 @@ export class Player {
     let damage = 0;
 
     // Horizontal velocity in world space from camera-relative input
-    const speed = this.inWater ? SWIM_SPEED : WALK_SPEED;
+    const speed = this.flying ? FLY_SPEED : this.inWater ? SWIM_SPEED : WALK_SPEED;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     const len = Math.hypot(input.moveX, input.moveZ);
@@ -123,13 +129,17 @@ export class Player {
     // Forward is -Z in camera space when yaw = 0
     const wx = (mx * cos - mz * sin) * speed;
     const wz = (-mz * cos - mx * sin) * speed;
-    const accel = this.onGround ? 18 : this.inWater ? 8 : 5;
+    const accel = this.flying ? 12 : this.onGround ? 18 : this.inWater ? 8 : 5;
     const t = Math.min(1, accel * dt);
     this.vx += (wx - this.vx) * t;
     this.vz += (wz - this.vz) * t;
 
     // Vertical
-    if (this.inWater) {
+    if (this.flying) {
+      this.fallStartY = null;
+      const target = ((input.flyUp || input.jump ? 1 : 0) - (input.flyDown ? 1 : 0)) * FLY_VERTICAL;
+      this.vy += (target - this.vy) * Math.min(1, 12 * dt);
+    } else if (this.inWater) {
       this.fallStartY = null;
       if (input.jump) this.vy += (SWIM_UP_SPEED - this.vy) * Math.min(1, 10 * dt);
       else this.vy -= WATER_GRAVITY * dt;
@@ -176,7 +186,7 @@ export class Player {
           this.onGround = true;
           if (this.fallStartY !== null) {
             const fall = this.fallStartY - ny;
-            if (fall > 3.5) damage += Math.floor(fall - 3);
+            if (fall > 3.5 && !this.flying) damage += Math.floor(fall - 3);
             this.fallStartY = null;
           }
         } else {

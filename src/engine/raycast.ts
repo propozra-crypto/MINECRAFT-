@@ -1,4 +1,4 @@
-import { Block, isSolid } from './blocks';
+import { Block, isLiquid } from './blocks';
 import type { World } from './world';
 
 export interface RayHit {
@@ -42,7 +42,7 @@ export function raycastBlocks(
 
   // Starting inside a solid block (e.g. head in leaves): report it directly
   const start = world.getBlock(x, y, z);
-  if (start !== Block.Air && isSolid(start)) {
+  if (start !== Block.Air && !isLiquid(start)) {
     return { x, y, z, id: start, nx: 0, ny: 1, nz: 0 };
   }
 
@@ -65,7 +65,7 @@ export function raycastBlocks(
     }
     if (t > maxDist) break;
     const id = world.getBlock(x, y, z);
-    if (id !== Block.Air && isSolid(id)) {
+    if (id !== Block.Air && !isLiquid(id)) {
       return { x, y, z, id, nx, ny, nz };
     }
   }

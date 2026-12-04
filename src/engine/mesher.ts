@@ -103,6 +103,42 @@ function shouldRenderFace(id: number, neighbor: number): boolean {
   return neighbor !== id;
 }
 
+/** Torch: a thin 2px-wide post rendered as a small box using the centre strip of the torch tile. */
+function emitTorch(target: GrowBuffer, x: number, y: number, z: number): void {
+  const tile = BLOCKS[Block.Torch].faces[0];
+  const tu = (tile % ATLAS_TILES_PER_ROW) * TILE_UV;
+  const tv = 1 - (Math.floor(tile / ATLAS_TILES_PER_ROW) + 1) * TILE_UV;
+  const px = TILE_UV / 16;
+  const hw = 1 / 16;
+  const h = 14 / 16;
+  const cx = x + 0.5;
+  const cz = z + 0.5;
+  for (let f = 0; f < 6; f++) {
+    const face = FACES[f];
+    if (f === 3) continue; // bottom never visible
+    const base = target.vertexCount;
+    for (let v = 0; v < 4; v++) {
+      const c = face.corners[v];
+      target.positions.push(cx + (c[0] - 0.5) * hw * 2, y + c[1] * h, cz + (c[2] - 0.5) * hw * 2);
+      target.normals.push(face.dir[0], face.dir[1], face.dir[2]);
+      let u: number;
+      let vv: number;
+      if (f === 2) {
+        // top: flame pixels (rows 1-2 of the tile, columns 7-8)
+        u = tu + (7 + face.uv[v][0] * 2) * px;
+        vv = tv + (13 + face.uv[v][1] * 2) * px;
+      } else {
+        u = tu + (7 + face.uv[v][0] * 2) * px;
+        vv = tv + (face.uv[v][1] === 0 ? 0 : 14) * px;
+      }
+      target.uvs.push(u, vv);
+      target.colors.push(1, 1, 1);
+    }
+    target.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    target.vertexCount += 4;
+  }
+}
+
 export function meshChunk(getBlock: BlockGetter): ChunkMeshResult {
   const opaque = new GrowBuffer();
   const water = new GrowBuffer();
@@ -112,6 +148,10 @@ export function meshChunk(getBlock: BlockGetter): ChunkMeshResult {
       for (let y = 0; y < CHUNK_HEIGHT; y++) {
         const id = getBlock(x, y, z);
         if (id === Block.Air) continue;
+        if (id === Block.Torch) {
+          emitTorch(opaque, x, y, z);
+          continue;
+        }
         const def = BLOCKS[id];
         const isWater = def.liquid;
         const target = isWater ? water : opaque;
@@ -151,7 +191,7 @@ export function meshChunk(getBlock: BlockGetter): ChunkMeshResult {
               ao = s1 && s2 ? 0 : 3 - (s1 + s2 + s3);
             }
             aoVals[v] = ao;
-            const light = face.shade * AO_LEVELS[ao];
+            const light = def.glow ? 1 : face.shade * AO_LEVELS[ao];
             target.colors.push(light, light, light);
           }
           // Flip quad diagonal to avoid AO anisotropy artifacts

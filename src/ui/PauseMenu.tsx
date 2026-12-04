@@ -1,5 +1,9 @@
+import type { GameMode } from '../lib/supabase';
+
 interface Props {
   worldName: string;
+  mode: GameMode;
+  onChangeMode: (m: GameMode) => void;
   saving: boolean;
   saveError: string | null;
   lastSaved: number | null;
@@ -9,7 +13,7 @@ interface Props {
   onQuit: () => void;
 }
 
-export function PauseMenu({ worldName, saving, saveError, lastSaved, onResume, onSettings, onSave, onQuit }: Props) {
+export function PauseMenu({ worldName, mode, onChangeMode, saving, saveError, lastSaved, onResume, onSettings, onSave, onQuit }: Props) {
   return (
     <div className="screen overlay">
       <div className="panel" style={{ maxWidth: 340 }}>
@@ -22,6 +26,17 @@ export function PauseMenu({ worldName, saving, saveError, lastSaved, onResume, o
         <button type="button" className="btn primary" onClick={onResume}>
           Продолжить
         </button>
+        <div className="setting">
+          <div className="label">Режим игры</div>
+          <div className="segmented">
+            <button type="button" className={mode === 'survival' ? 'active' : ''} onClick={() => onChangeMode('survival')}>
+              Выживание
+            </button>
+            <button type="button" className={mode === 'creative' ? 'active' : ''} onClick={() => onChangeMode('creative')}>
+              Креатив
+            </button>
+          </div>
+        </div>
         <button type="button" className="btn" onClick={onSettings}>
           Настройки
         </button>

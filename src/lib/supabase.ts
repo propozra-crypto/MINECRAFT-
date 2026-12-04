@@ -13,13 +13,22 @@ export const supabase = createClient(SUPABASE_URL || 'https://invalid.supabase.c
 /** Modified blocks are stored as a flat map "x,y,z" -> block id. */
 export type ModifiedBlocks = Record<string, number>;
 
+export type GameMode = 'survival' | 'creative';
+
+/** Block entities (furnaces) keyed by "x,y,z". */
+export type BlockEntities = Record<string, unknown>;
+
 export interface WorldRow {
   id: string;
   name: string;
   seed: number;
   modified_blocks: ModifiedBlocks;
+  block_entities: BlockEntities;
+  game_mode: GameMode;
   updated_at: string;
 }
+
+const WORLD_COLUMNS = 'id,name,seed,updated_at,modified_blocks,block_entities,game_mode';
 
 export interface PlayerPosition {
   x: number;
@@ -43,18 +52,18 @@ export interface PlayerStateRow {
 export async function listWorlds(): Promise<WorldRow[]> {
   const { data, error } = await supabase
     .from('worlds')
-    .select('id,name,seed,updated_at,modified_blocks')
+    .select(WORLD_COLUMNS)
     .order('updated_at', { ascending: false })
     .limit(50);
   if (error) throw new Error(error.message);
   return (data ?? []) as WorldRow[];
 }
 
-export async function createWorld(name: string, seed: number): Promise<WorldRow> {
+export async function createWorld(name: string, seed: number, gameMode: GameMode): Promise<WorldRow> {
   const { data, error } = await supabase
     .from('worlds')
-    .insert({ name, seed, modified_blocks: {} })
-    .select('id,name,seed,updated_at,modified_blocks')
+    .insert({ name, seed, modified_blocks: {}, block_entities: {}, game_mode: gameMode })
+    .select(WORLD_COLUMNS)
     .single();
   if (error) throw new Error(error.message);
   return data as WorldRow;
@@ -65,11 +74,16 @@ export async function deleteWorld(id: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-export async function saveWorldBlocks(id: string, modified: ModifiedBlocks): Promise<void> {
+export async function saveWorldBlocks(id: string, modified: ModifiedBlocks, entities: BlockEntities): Promise<void> {
   const { error } = await supabase
     .from('worlds')
-    .update({ modified_blocks: modified, updated_at: new Date().toISOString() })
+    .update({ modified_blocks: modified, block_entities: entities, updated_at: new Date().toISOString() })
     .eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function saveWorldMode(id: string, gameMode: GameMode): Promise<void> {
+  const { error } = await supabase.from('worlds').update({ game_mode: gameMode }).eq('id', id);
   if (error) throw new Error(error.message);
 }
 

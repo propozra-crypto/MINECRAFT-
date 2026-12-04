@@ -244,6 +244,61 @@ function paintTile(tile: number, p: TilePainter): void {
       for (let i = 3; i < 10; i++) p.set(i, 13 - i, [235, 245, 250], 120);
       break;
     }
+    case Tile.CraftingTop:
+      paintTile(Tile.Planks, p);
+      for (let i = 0; i < ATLAS_TILE_PX; i++) {
+        p.set(i, 0, [90, 70, 40]);
+        p.set(i, 15, [90, 70, 40]);
+        p.set(0, i, [90, 70, 40]);
+        p.set(15, i, [90, 70, 40]);
+      }
+      for (let i = 2; i < 14; i++) {
+        p.set(i, 7, [120, 120, 125]);
+        p.set(i, 8, [120, 120, 125]);
+        p.set(7, i, [120, 120, 125]);
+        p.set(8, i, [120, 120, 125]);
+      }
+      break;
+    case Tile.CraftingSide:
+      paintTile(Tile.Planks, p);
+      for (let x = 0; x < ATLAS_TILE_PX; x++) p.set(x, 0, [90, 70, 40]);
+      // hanging tools: saw + hammer silhouettes
+      for (let y = 3; y < 10; y++) p.set(3, y, [140, 140, 145]);
+      for (let x = 2; x < 6; x++) p.set(x, 10, [140, 140, 145]);
+      for (let y = 3; y < 12; y++) p.set(11, y, [90, 70, 40]);
+      for (let x = 9; x < 14; x++) {
+        p.set(x, 3, [130, 130, 135]);
+        p.set(x, 4, [130, 130, 135]);
+      }
+      break;
+    case Tile.FurnaceSide:
+      p.cobble(STONE, [86, 86, 86], 4);
+      break;
+    case Tile.FurnaceFront:
+      p.cobble(STONE, [86, 86, 86], 4);
+      for (let y = 9; y < 14; y++) for (let x = 4; x < 12; x++) p.set(x, y, [30, 25, 20]);
+      for (let x = 5; x < 11; x++) {
+        p.set(x, 12, [255, 170, 40]);
+        p.set(x, 13, [255, 110, 20]);
+      }
+      p.set(6, 11, [255, 220, 90]);
+      p.set(9, 11, [255, 200, 70]);
+      break;
+    case Tile.Torch: {
+      p.noiseFill([0, 0, 0], 0, 0);
+      for (let y = 6; y < 16; y++) {
+        p.set(7, y, [120, 90, 50], 255);
+        p.set(8, y, [100, 74, 40], 255);
+      }
+      for (let y = 3; y < 7; y++) {
+        p.set(7, y, [255, 210, 70], 255);
+        p.set(8, y, [255, 180, 40], 255);
+      }
+      p.set(7, 2, [255, 240, 150], 255);
+      p.set(8, 2, [255, 240, 150], 255);
+      p.set(7, 1, [255, 120, 30], 200);
+      break;
+    }
     default:
       p.noiseFill([255, 0, 255], 0);
   }
@@ -263,7 +318,7 @@ export function createAtlas(): Atlas {
   if (!ctx) throw new Error('Canvas 2D context unavailable');
   ctx.clearRect(0, 0, size, size);
 
-  const tileCount = Tile.Glass + 1;
+  const tileCount = Tile.Torch + 1;
   for (let t = 0; t < tileCount; t++) {
     const painter = new TilePainter(mulberry32(1000 + t * 7919));
     paintTile(t, painter);

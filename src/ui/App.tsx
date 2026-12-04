@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Game, type HudState } from '../engine/game';
-import { loadPlayerState, savePlayerState, saveWorldBlocks, type WorldRow } from '../lib/supabase';
+import { IconCache } from '../engine/icons';
+import { emptySlot } from '../engine/inventory';
+import {
+  loadPlayerState,
+  savePlayerState,
+  saveWorldBlocks,
+  saveWorldMode,
+  type GameMode,
+  type WorldRow,
+} from '../lib/supabase';
+import { InventoryScreen } from './InventoryScreen';
 import { settings } from '../lib/settings';
 import { synth } from '../audio/synth';
 import { MainMenu } from './MainMenu';
@@ -15,6 +25,16 @@ type Screen = 'menu' | 'loading' | 'game';
 const AUTOSAVE_MS = 20000;
 
 const EMPTY_HUD: HudState = {
+  mode: 'survival',
+  flying: false,
+  ui: null,
+  held: emptySlot(),
+  placeMode: 'all',
+  craftGrid: [],
+  craftSize: 2,
+  craftResult: null,
+  furnace: null,
+  message: null,
   health: 20,
   hunger: 20,
   air: 1,
@@ -36,6 +56,7 @@ export function App() {
   const [paused, setPaused] = useState(false);
   const [world, setWorld] = useState<WorldRow | null>(null);
   const [game, setGame] = useState<Game | null>(null);
+  const [icons, setIcons] = useState<IconCache | null>(null);
   const [hud, setHud] = useState<HudState>(EMPTY_HUD);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -62,7 +83,7 @@ export function App() {
           hunger: data.hunger,
         }),
       ];
-      if (g.worldDirty) tasks.push(saveWorldBlocks(w.id, data.modified));
+      if (g.worldDirty) tasks.push(saveWorldBlocks(w.id, data.modified, data.entities));
       await Promise.all(tasks);
       g.markSaved();
       setSaveError(null);
@@ -90,6 +111,7 @@ export function App() {
         const g = new Game(canvas, w, state, setHud);
         gameRef.current = g;
         setGame(g);
+        setIcons(new IconCache(g.atlasCanvas));
         g.start();
         setPaused(false);
         setScreen('game');
@@ -107,6 +129,7 @@ export function App() {
     if (g) g.dispose();
     gameRef.current = null;
     setGame(null);
+    setIcons(null);
     setWorld(null);
     worldRef.current = null;
     setPaused(false);
@@ -143,14 +166,40 @@ export function App() {
   // Escape toggles pause on desktop
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Escape' && screen === 'game') setPaused((p) => !p);
+      if (screen !== 'game') return;
+      const g = gameRef.current;
+      if (e.code === 'Escape') {
+        if (g?.uiOpen) g.closeUI();
+        else setPaused((p) => !p);
+      }
+      if (e.code === 'KeyE' && g && !paused) {
+        if (g.uiOpen) g.closeUI();
+        else g.openInventory();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screen]);
+  }, [screen, paused]);
+
+  const changeMode = useCallback(async (mode: GameMode) => {
+    const g = gameRef.current;
+    const w = worldRef.current;
+    if (!g || !w) return;
+    g.setMode(mode);
+    const updated = { ...w, game_mode: mode };
+    worldRef.current = updated;
+    setWorld(updated);
+    try {
+      await saveWorldMode(w.id, mode);
+    } catch (e) {
+      setSaveError(`Не удалось сохранить режим: ${(e as Error).message}`);
+    }
+  }, []);
+
+  const uiOpen = hud.ui !== null;
 
   const onCanvasClick = () => {
-    if (!paused && !showSettings && matchMedia('(pointer: fine)').matches && canvasRef.current) {
+    if (!paused && !showSettings && !uiOpen && matchMedia('(pointer: fine)').matches && canvasRef.current) {
       canvasRef.current.requestPointerLock?.();
     }
   };
@@ -189,13 +238,24 @@ export function App() {
         </div>
       )}
 
-      {screen === 'game' && game && (
+      {screen === 'game' && game && icons && (
         <>
-          <HUD state={hud} atlas={game.atlasCanvas} onSelectSlot={(i) => game.selectSlot(i)} onPause={() => setPaused(true)} />
-          {!paused && !showSettings && <Controls game={game} scheme={s.controlScheme} />}
+          <HUD
+            state={hud}
+            icons={icons}
+            onSelectSlot={(i) => game.selectSlot(i)}
+            onPause={() => setPaused(true)}
+            onInventory={() => game.openInventory()}
+          />
+          {!paused && !showSettings && !uiOpen && (
+            <Controls game={game} scheme={s.controlScheme} mode={hud.mode} flying={hud.flying} />
+          )}
+          {!paused && !showSettings && uiOpen && <InventoryScreen game={game} state={hud} icons={icons} />}
           {paused && !showSettings && (
             <PauseMenu
               worldName={world?.name ?? ''}
+              mode={hud.mode}
+              onChangeMode={(m) => void changeMode(m)}
               saving={saving}
               saveError={saveError}
               lastSaved={lastSaved}

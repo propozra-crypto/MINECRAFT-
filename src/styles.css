@@ -598,3 +598,200 @@ button {
   background: var(--accent);
   transition: width 0.2s;
 }
+
+/* ---------- Flight buttons ---------- */
+.fly-buttons {
+  position: absolute;
+  right: calc(18px + var(--safe-right));
+  bottom: calc(70px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.fly-buttons.offset {
+  right: calc(176px + var(--safe-right));
+}
+.fly-buttons .abtn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+.fly-buttons .abtn .ico {
+  font-size: 20px;
+}
+.fly-buttons .abtn.active {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+/* ---------- Inventory / crafting ---------- */
+.slot.more {
+  font-size: 22px;
+  font-weight: 900;
+  color: #fff;
+  background: rgba(40, 40, 40, 0.6);
+}
+.inv-screen {
+  z-index: 8;
+  align-items: flex-start;
+  padding-top: calc(8px + var(--safe-top));
+}
+.inv-panel {
+  max-width: 460px;
+  padding: 10px 12px;
+}
+.inv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.held-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.held-bar img {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+.held-bar span {
+  flex: 1;
+}
+.islot {
+  background: #8b8b8b;
+  border: 2px solid;
+  border-color: #373737 #ffffff #ffffff #373737;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+}
+.islot:active {
+  filter: brightness(1.2);
+}
+.islot.hl {
+  box-shadow: 0 0 0 2px #fff inset;
+}
+.islot.dim {
+  opacity: 0.4;
+}
+.islot img {
+  width: 70%;
+  height: 70%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.islot .count {
+  position: absolute;
+  right: 1px;
+  bottom: -1px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 1px 1px 0 #000;
+}
+.inv-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 40px);
+  gap: 3px;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+.catalogue {
+  display: grid;
+  grid-template-columns: repeat(9, 40px);
+  gap: 3px;
+  justify-content: center;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 2px;
+  margin-bottom: 6px;
+  touch-action: pan-y;
+}
+.craft {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 6px 0 10px;
+}
+.craft-grid {
+  display: grid;
+  gap: 3px;
+}
+.craft-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.arrow {
+  width: 48px;
+  height: 14px;
+  background: #3a3a3a;
+  border: 2px solid #222;
+  clip-path: polygon(0 30%, 60% 30%, 60% 0, 100% 50%, 60% 100%, 60% 70%, 0 70%);
+}
+.arrow-fill {
+  height: 100%;
+  background: #fff;
+}
+.furnace {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 6px 0 10px;
+}
+.furnace-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.flame {
+  width: 20px;
+  height: 22px;
+  background: #3a3a3a;
+  border: 2px solid #222;
+  display: flex;
+  align-items: flex-end;
+  clip-path: polygon(50% 0, 85% 35%, 100% 70%, 80% 100%, 20% 100%, 0 70%, 15% 35%);
+}
+.flame-fill {
+  width: 100%;
+  background: linear-gradient(#ffd54a, #ff6a00);
+}
+@media (max-width: 420px) {
+  .inv-grid,
+  .catalogue {
+    grid-template-columns: repeat(9, 34px);
+  }
+  .inv-grid .islot,
+  .catalogue .islot {
+    width: 34px !important;
+    height: 34px !important;
+  }
+}

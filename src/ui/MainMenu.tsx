@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { createWorld, deleteWorld, listWorlds, supabaseConfigured, type WorldRow } from '../lib/supabase';
+import { createWorld, deleteWorld, listWorlds, supabaseConfigured, type GameMode, type WorldRow } from '../lib/supabase';
 import { settings } from '../lib/settings';
 import { synth } from '../audio/synth';
 import { useSettings } from './useSettings';
@@ -21,6 +21,7 @@ export function MainMenu({ onPlay, onSettings }: Props) {
   const [name, setName] = useState('Новый мир');
   const [seed, setSeed] = useState<string>(String(randomSeed()));
   const [creating, setCreating] = useState(false);
+  const [mode, setMode] = useState<GameMode>('survival');
 
   const refresh = useCallback(async () => {
     if (!supabaseConfigured) {
@@ -50,7 +51,7 @@ export function MainMenu({ onPlay, onSettings }: Props) {
     const finalSeed = Number.isFinite(parsed) ? parsed | 0 : hashString(seed);
     setCreating(true);
     try {
-      const w = await createWorld(name.trim() || 'Мир', finalSeed);
+      const w = await createWorld(name.trim() || 'Мир', finalSeed, mode);
       onPlay(w);
     } catch (e) {
       setError(`Ошибка создания мира: ${(e as Error).message}`);
@@ -94,7 +95,8 @@ export function MainMenu({ onPlay, onSettings }: Props) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="name">{w.name}</div>
                 <div className="meta">
-                  seed {w.seed} · {Object.keys(w.modified_blocks ?? {}).length} изм. ·{' '}
+                  {w.game_mode === 'creative' ? 'Креатив' : 'Выживание'} · seed {w.seed} ·{' '}
+                  {Object.keys(w.modified_blocks ?? {}).length} изм. ·{' '}
                   {new Date(w.updated_at).toLocaleString()}
                 </div>
               </div>
@@ -125,6 +127,17 @@ export function MainMenu({ onPlay, onSettings }: Props) {
           <div className="field">
             <label htmlFor="wseed">Сид</label>
             <input id="wseed" type="text" value={seed} onChange={(e) => setSeed(e.target.value)} />
+          </div>
+        </div>
+        <div className="setting">
+          <div className="label">Режим</div>
+          <div className="segmented">
+            <button type="button" className={mode === 'survival' ? 'active' : ''} onClick={() => setMode('survival')}>
+              Выживание
+            </button>
+            <button type="button" className={mode === 'creative' ? 'active' : ''} onClick={() => setMode('creative')}>
+              Креатив
+            </button>
           </div>
         </div>
         <button type="button" className="btn primary" disabled={creating || !supabaseConfigured} onClick={() => void handleCreate()}>
