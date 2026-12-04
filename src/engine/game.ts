@@ -27,6 +27,7 @@ import {
 } from './furnace';
 import { Sky } from './sky';
 import { MobManager, type MobType } from './mobs';
+import { RemotePlayers } from './remotePlayers';
 import { synth } from '../audio/synth';
 import { settings, type Settings } from '../lib/settings';
 import type {
@@ -99,7 +100,10 @@ export class Game {
   readonly atlasCanvas: HTMLCanvasElement;
   readonly sky: Sky;
   readonly mobs: MobManager;
+  readonly remotePlayers: RemotePlayers;
   mode: GameMode;
+  /** Timestamp of the last arm swing (attack / mine / place) for network animation. */
+  lastSwing = 0;
   private attackCooldown = 0;
   private attackingMob = false;
   private readonly playerPos = new THREE.Vector3();
@@ -213,6 +217,7 @@ export class Game {
     this.player = new Player(this.world);
     this.sky = new Sky(this.scene, typeof world.time_of_day === 'number' ? world.time_of_day : 0.1);
     this.mobs = new MobManager(this.scene, s.shadows);
+    this.remotePlayers = new RemotePlayers(this.scene, s.shadows);
 
     for (const [key, raw] of Object.entries(world.block_entities ?? {})) {
       this.furnaces.set(key, deserialiseFurnace(raw));
@@ -308,6 +313,7 @@ export class Game {
     this.world.setRenderDistance(s.renderDistance);
     this.world.setShadows(s.shadows);
     this.mobs.setShadows(s.shadows);
+    this.remotePlayers.setShadows(s.shadows);
     this.renderer.shadowMap.enabled = s.shadows;
     this.sun.castShadow = s.shadows;
     this.scene.traverse((o) => {
@@ -582,6 +588,7 @@ export class Game {
       if (mobDist < blockDist + 0.5) {
         if (this.attackCooldown === 0) {
           this.attackCooldown = ATTACK_COOLDOWN;
+          this.lastSwing = performance.now();
           this.mobs.attack(mob, this.attackDamage(), origin, this.mobContext());
         }
         return;
@@ -627,6 +634,7 @@ export class Game {
     if (BLOCKS[slot.id].solid && this.player.intersectsBlock(px, py, pz)) return;
     const placedId = slot.id;
     if (this.world.setBlock(px, py, pz, placedId)) {
+      this.lastSwing = performance.now();
       if (this.mode === 'survival') this.inventory.consume(this.selectedSlot, 1);
       synth.placeBlock(BLOCKS[placedId].surface);
       this.pushHud();
@@ -772,6 +780,7 @@ export class Game {
     if (mob && (!this.target || origin.distanceTo(new THREE.Vector3(this.target.x + 0.5, this.target.y + 0.5, this.target.z + 0.5)) > origin.distanceTo(new THREE.Vector3(mob.x, mob.y + 0.5, mob.z)) - 0.5)) {
       if (this.attackCooldown === 0) {
         this.attackCooldown = ATTACK_COOLDOWN;
+        this.lastSwing = performance.now();
         this.mobs.attack(mob, this.attackDamage(), origin, this.mobContext());
       }
       this.attackingMob = true;
@@ -809,6 +818,7 @@ export class Game {
     if (this.mode === 'creative') {
       if (this.creativeCooldown === 0) {
         this.breakDrops = false;
+        this.lastSwing = performance.now();
         this.finishBreak();
         this.creativeCooldown = CREATIVE_BREAK_COOLDOWN;
       }
@@ -840,6 +850,7 @@ export class Game {
     this.hitTimer += dt;
     if (this.hitTimer >= 0.25) {
       this.hitTimer = 0;
+      this.lastSwing = performance.now();
       synth.hit(def.surface);
     }
     this.crackMesh.visible = this.target.id !== Block.Torch;
@@ -911,6 +922,7 @@ export class Game {
       }
       this.updateFurnaces(dt);
       this.mobs.update(dt, this.mobContext());
+      this.remotePlayers.update(dt);
 
       if (this.player.stepAccumulator > 2.1 && !this.player.flying) {
         this.player.stepAccumulator = 0;
@@ -1010,6 +1022,24 @@ export class Game {
     return tool && tool.type === BLOCKS[id].tool ? `${name} ⚒` : name;
   }
 
+  /** Snapshot for multiplayer broadcasting. */
+  netState(): { x: number; y: number; z: number; yaw: number; pitch: number; held: number; swing: boolean } {
+    return {
+      x: this.player.x,
+      y: this.player.y,
+      z: this.player.z,
+      yaw: this.player.yaw,
+      pitch: this.player.pitch,
+      held: this.heldItemId,
+      swing: performance.now() - this.lastSwing < 300,
+    };
+  }
+
+  /** Apply a block edit received from another player. */
+  applyRemoteBlock(x: number, y: number, z: number, id: number): void {
+    this.world.setBlock(x, y, z, id, true);
+  }
+
   /* ------------------------------------------------------------------ */
   /* Persistence                                                          */
   /* ------------------------------------------------------------------ */
@@ -1051,6 +1081,7 @@ export class Game {
     this.unsubSettings();
     window.removeEventListener('resize', this.onResize);
     this.mobs.dispose();
+    this.remotePlayers.dispose();
     this.sky.dispose();
     this.world.dispose();
     this.selectionBox.geometry.dispose();

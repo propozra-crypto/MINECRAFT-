@@ -52,7 +52,9 @@ function box(w: number, h: number, d: number): THREE.BoxGeometry {
   return g;
 }
 
-interface MobParts {
+export type ModelType = MobType | 'player';
+
+export interface MobParts {
   root: THREE.Group;
   head: THREE.Object3D;
   legs: THREE.Object3D[];
@@ -91,7 +93,7 @@ function eyes(head: THREE.Object3D, materials: THREE.MeshLambertMaterial[], y: n
   head.add(mesh(eye, m, -spacing, y, z, false), mesh(eye, m, spacing, y, z, false));
 }
 
-function buildModel(type: MobType, shadows: boolean): MobParts {
+export function buildModel(type: ModelType, shadows: boolean): MobParts {
   const root = new THREE.Group();
   const materials: THREE.MeshLambertMaterial[] = [];
   const legs: THREE.Object3D[] = [];
@@ -132,16 +134,18 @@ function buildModel(type: MobType, shadows: boolean): MobParts {
     }
   } else {
     const isZombie = type === 'zombie';
-    const skinM = mat(isZombie ? 0x6aa84f : 0xe6e6e6, materials);
-    const shirtM = mat(isZombie ? 0x3f7cac : 0xbdbdbd, materials);
-    const pantsM = mat(isZombie ? 0x2f3e7a : 0xe6e6e6, materials);
-    const limbW = isZombie ? 4 : 2;
+    const isPlayer = type === 'player';
+    const skinM = mat(isZombie ? 0x6aa84f : isPlayer ? 0xd9a07a : 0xe6e6e6, materials);
+    const shirtM = mat(isZombie ? 0x3f7cac : isPlayer ? 0x2ea0a0 : 0xbdbdbd, materials);
+    const pantsM = mat(isZombie ? 0x2f3e7a : isPlayer ? 0x3c3c8c : 0xe6e6e6, materials);
+    const limbW = type === 'skeleton' ? 2 : 4;
     const legH = 12;
     root.add(mesh(box(8, 12, 4), shirtM, 0, legH + 6, 0, shadows));
     head = new THREE.Group();
     head.position.y = (legH + 12) * PX;
     head.add(mesh(box(8, 8, 8), skinM, 0, 4, 0, shadows));
-    eyes(head, materials, 5, 4.3, isZombie ? 0x111111 : 0x222222, 2);
+    eyes(head, materials, 5, 4.3, isZombie ? 0x111111 : isPlayer ? 0x3b2a7a : 0x222222, 2);
+    if (isPlayer) head.add(mesh(box(8.4, 3, 8.4), mat(0x5a3a1e, materials), 0, 7, 0, false)); // hair
     root.add(head);
     const legG = box(limbW, legH, limbW);
     for (const lx of [-2, 2]) {

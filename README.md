@@ -1,4 +1,4 @@
-# Voxel Sandbox (Minecraft-like, mobile-first)
+# PocketCraft 3D
 
 3D воксельная песочница на **Vite + React + TypeScript + Three.js** с сохранением миров в **Supabase**.
 
@@ -52,3 +52,26 @@ npm run build    # production сборка в dist/
 - `player_states(id uuid pk, world_id uuid fk, player_name text, position jsonb, inventory jsonb, health int4, hunger int4, updated_at timestamptz, unique(world_id, player_name))`
 
 RLS включён с публичными политиками на чтение/запись для роли `anon`.
+
+
+## Мультиплеер и чат
+
+- В главном меню введите никнейм и выберите **Одиночная игра** или **Сетевая игра**.
+- Сетевой мир создаётся в облаке; его ID показан в списке миров и в меню паузы — отправьте его друзьям,
+  они входят через поле «Войти по ID мира».
+- Синхронизация через Supabase Realtime (broadcast + presence): позиция, поворот головы, предмет в руке,
+  анимация удара и изменения блоков. Другие игроки отрисовываются воксельными персонажами с ником над головой.
+- Чат — полупрозрачное окно слева сверху; кнопка 💬 открывает клавиатуру, Enter отправляет сообщение.
+
+## Сохранения офлайн
+
+- Все миры сначала сохраняются в IndexedDB (fallback — localStorage), затем — в облако, если есть сеть.
+- Без интернета одиночная игра работает полностью; локальный мир можно позже загрузить в облако кнопкой ☁↑.
+
+## Android APK
+
+- Иконка генерируется скриптом `npm run icons` (`scripts/generate-icon.mjs`, чистый Node.js без зависимостей).
+- Папка `android/` не хранится в репозитории: GitHub Actions (`.github/workflows/build-apk.yml`) при каждом
+  пуше в `main` собирает web-бандл, выполняет `npx cap add android && npx cap sync android`, подставляет иконки,
+  включает альбомную ориентацию и полноэкранный режим, собирает `app-debug.apk` и публикует его в Artifacts.
+- Локально: `npm run build && npx cap add android && npx cap sync android && cd android && ./gradlew assembleDebug`.

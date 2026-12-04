@@ -2,18 +2,20 @@ import type { GameMode } from '../lib/supabase';
 
 interface Props {
   worldName: string;
+  worldId: string | null;
   mode: GameMode;
   onChangeMode: (m: GameMode) => void;
   saving: boolean;
   saveError: string | null;
   lastSaved: number | null;
+  lastSaveCloud: boolean;
   onResume: () => void;
   onSettings: () => void;
   onSave: () => void;
   onQuit: () => void;
 }
 
-export function PauseMenu({ worldName, mode, onChangeMode, saving, saveError, lastSaved, onResume, onSettings, onSave, onQuit }: Props) {
+export function PauseMenu({ worldName, worldId, mode, onChangeMode, saving, saveError, lastSaved, lastSaveCloud, onResume, onSettings, onSave, onQuit }: Props) {
   return (
     <div className="screen overlay">
       <div className="panel" style={{ maxWidth: 340 }}>
@@ -23,6 +25,11 @@ export function PauseMenu({ worldName, mode, onChangeMode, saving, saveError, la
         <div className="hint" style={{ textAlign: 'center' }}>
           {worldName}
         </div>
+        {worldId && (
+          <div className="hint" style={{ textAlign: 'center', wordBreak: 'break-all' }}>
+            ID для друзей: {worldId}
+          </div>
+        )}
         <button type="button" className="btn primary" onClick={onResume}>
           Продолжить
         </button>
@@ -48,7 +55,7 @@ export function PauseMenu({ worldName, mode, onChangeMode, saving, saveError, la
         </button>
         {lastSaved && !saveError && (
           <div className="hint" style={{ textAlign: 'center' }}>
-            Сохранено в {new Date(lastSaved).toLocaleTimeString()}
+            {lastSaveCloud ? '☁ Сохранено в облаке' : '📱 Сохранено на устройстве'} в {new Date(lastSaved).toLocaleTimeString()}
           </div>
         )}
         {saveError && <div className="error">{saveError}</div>}

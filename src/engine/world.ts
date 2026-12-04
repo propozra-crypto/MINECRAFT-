@@ -54,6 +54,8 @@ export class World {
   private lastCenter = { cx: Number.NaN, cz: Number.NaN };
   private disposed = false;
   dirty = false;
+  /** Invoked for local edits (not for edits applied from the network). */
+  onLocalChange: ((x: number, y: number, z: number, id: number) => void) | null = null;
 
   constructor(scene: THREE.Scene, seed: number, atlas: THREE.Texture, modified: ModifiedBlocks) {
     this.scene = scene;
@@ -272,7 +274,7 @@ export class World {
     return this.chunks.has(chunkKey(Math.floor(x / CHUNK_SIZE), Math.floor(z / CHUNK_SIZE)));
   }
 
-  setBlock(x: number, y: number, z: number, id: number): boolean {
+  setBlock(x: number, y: number, z: number, id: number, fromNetwork = false): boolean {
     if (y < 0 || y >= CHUNK_HEIGHT) return false;
     const cx = Math.floor(x / CHUNK_SIZE);
     const cz = Math.floor(z / CHUNK_SIZE);
@@ -284,6 +286,7 @@ export class World {
     chunk.blocks[idx] = id;
     this.recordMod(x, y, z, id);
     this.dirty = true;
+    if (!fromNetwork && this.onLocalChange) this.onLocalChange(x, y, z, id);
     // Every worker keeps its own cache, so broadcast to keep all of them coherent
     const msg: WorkerRequest = { type: 'setBlock', x, y, z, id, wasTorch };
     for (const w of this.workers) w.postMessage(msg);
