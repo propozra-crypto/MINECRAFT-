@@ -1,0 +1,27 @@
+{
+  "name": "voxelcraft-pe",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "3D voxel sandbox (Minecraft clone) built with Vite + React + TypeScript + Three.js, tailored for mobile browsers.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b --pretty false"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}
